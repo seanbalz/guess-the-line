@@ -24,7 +24,7 @@ test('EPL tab navigation opens the default Play section and preserves explicit s
     await signIn(page, 'luke', { navigate: false });
     const nav = page.getByRole('navigation', { name: 'Main', exact: true });
     await expect(nav).toBeVisible();
-    await expect(page.getByRole('group', { name: 'Sport', exact: true }).getByRole('button', { name: 'NBA', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Sport', exact: true }).getByRole('button', { name: 'National Basketball Association', exact: true })).toHaveAttribute('aria-pressed', 'false');
     const draft = page.getByRole('heading', { name: 'MW9 draft · order from MW8 Sleeper score' });
     await nav.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(draft).toBeVisible();
@@ -34,7 +34,7 @@ test('EPL tab navigation opens the default Play section and preserves explicit s
     await nav.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(draft).toBeVisible();
     await page.getByRole('button', { name: 'Guess the Line', exact: true }).click();
-    await expect(page.getByText('Moneyline guessing isn’t available this week.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Waiting for this matchweek’s fixtures', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Pick a Team', exact: true }).click();
     await expect(draft).toBeVisible();
     await page.goBack();
