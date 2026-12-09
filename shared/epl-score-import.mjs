@@ -106,6 +106,60 @@ export function findWeek(words) {
 }
 
 /**
+ * The compact mobile Matchups layout has explicit @handles along the bottom of each card. The score and projection
+ * sit ABOVE the handle, near the centre, and the score can be the only number OCR reads. The old nearest-row logic
+ * can assign that score to the preceding card, while team titles and chat can duplicate a bare username. This
+ * conservative full-screen path recognizes unique league handles (near matches flagged for review), paired rows, and the larger upper score line
+ * before the handle row. If a card is unclear, it stays blank instead of borrowing another card's score.
+ */
+function explicitMobileCards(list, known) {
+  if (known.length !== 8) return null;
+  const handles = list.filter(w => /^@/.test(w.text)).map(w => ({ ...w, ...matchHandle(w.text, known) }))
+    .filter(w => w.owners.length === 1).map(w => ({ ...w, ownerId: w.owners[0] }));
+  if (handles.length !== 8 || new Set(handles.map(h => h.ownerId)).size !== 8) return null;
+  const handleH = median(handles.map(h => h.b.h));
+  const rows = lines(handles, Math.max(2, handleH * 0.8));
+  if (rows.length !== 4 || rows.some(r => r.items.length !== 2)) return null;
+  const gaps = rows.slice(1).map((r, i) => r.yc - rows[i].yc);
+  const gap = median(gaps);
+  if (gap < handleH * 8 || gaps.some(g => Math.abs(g - gap) > gap * 0.12)) return null;
+  const centres = rows.map(r => (r.items[0].b.xc + r.items[1].b.xc) / 2);
+  const span = median(rows.map(r => r.items[1].b.xc - r.items[0].b.xc));
+  if (span < handleH * 15 || centres.some(c => Math.abs(c - median(centres)) > span * 0.1)) return null;
+  const numbers = list.map(w => ({ ...w, value: scoreToken(w.text) })).filter(w => w.value !== null);
+  const numericRows = lines(numbers, Math.max(2, handleH * 0.5));
+  const picked = rows.map((r, i) => {
+    const [left, right] = r.items, centre = centres[i];
+    const largeInCard = numbers.filter(n => {
+      const offset = r.yc - n.b.yc;
+      return offset > gap * 0.2 && offset < gap * 0.8 && n.b.h >= handleH * 1.2 &&
+        n.b.xc > left.b.xc && n.b.xc < right.b.xc;
+    });
+    if (largeInCard.length !== 2) return null;
+    const candidates = numericRows.filter(l => l.items.length === 2 &&
+      l.items.every(n => largeInCard.includes(n)) && l.items[0].b.xc < centre && l.items[1].b.xc > centre);
+    return candidates.length === 1 ? candidates[0] : null;
+  });
+  // All four paired score lines should have approximately the same vertical position within their card. A projection
+  // alone cannot shift another card's score. Require two independent aligned cards before trusting this layout at all.
+  const offsets = picked.map((l, i) => l ? rows[i].yc - l.yc : null).filter(v => v !== null);
+  // The mobile compact layout is distinctive: score line around half a card above the username. A missing score line
+  // in one card must never cause a lower projection to become its score.
+  if (offsets.length < 2 || median(offsets) < gap * 0.38 || median(offsets) > gap * 0.65) return null;
+  const usualOffset = median(offsets);
+  const valid = picked.map((l, i) => l && Math.abs(rows[i].yc - l.yc - usualOffset) <= gap * 0.07 ? l : null);
+  return rows.flatMap((r, i) => r.items.map((h, side) => ({ ownerId: h.ownerId,
+    score: valid[i]?.items[side]?.value ?? null,
+    projection: (() => {
+      if (!valid[i]) return null;
+      const score = valid[i].items[side];
+      const ends = numericRows.filter(l => l.yc > valid[i].yc && l.yc - valid[i].yc < gap * 0.22 && l.yc < r.yc);
+      const options = ends.flatMap(l => l.items).filter(n => n.b.h < score.b.h * 0.85 && Math.abs(n.b.xc - score.b.xc) < span * 0.1);
+      return options.length === 1 ? options[0].value : null;
+    })(), issues: [...(h.fuzzy ? ['fuzzy_username'] : []), ...(valid[i] ? [] : ['layout_unclear', 'missing_score'])] })));
+}
+
+/**
  * Candidates from one screenshot's OCR words ({ text, x0, y0, x1, y1 } in pixels) and the known managers
  * ({ ownerId, sleeperName }). Returns { week, weekIssue, sides, unmatched, issues }:
  *   sides     [{ ownerId, score, projection, issues }] for each recognised username (score null when unreadable);
@@ -118,6 +172,8 @@ export function extractMatchups({ words, managers }) {
   const known = Array.isArray(managers) ? managers.filter(m => m && typeof m.ownerId === 'string' && typeof m.sleeperName === 'string') : [];
   const list = (Array.isArray(words) ? words : []).map(w => ({ text: String(w?.text ?? '').trim(), b: box(w) })).filter(w => w.b && w.text);
   const { week, issue: weekIssue } = findWeek(list.map(w => ({ text: w.text, ...w.b })));
+  const mobile = explicitMobileCards(list, known);
+  if (mobile) return { week, weekIssue, sides: mobile, unmatched: [], issues: mobile.some(s => s.score === null) ? ['layout_unclear'] : [] };
   const issues = [];
   // Username anchors.
   const anchors = [];

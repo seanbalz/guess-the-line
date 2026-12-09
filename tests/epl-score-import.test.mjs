@@ -165,3 +165,77 @@ test('an unreadable card never borrows a neighbouring card\'s scores; common OCR
   assert.equal(got['1395236217460633600'].score, 72.4, 'the next card keeps its own scores');
   assert.equal(got['719658248843632640'].score, 61.2);
 });
+
+// Sanitized compact mobile geometry. Explicit handles are at the bottom of the card, well below scores;
+// a team's display label and a chat message may repeat the same unprefixed handle.
+function compactWords({ omitScoreCard = -1, omitProjections = false, duplicateHandle = false, extraLargeCard = -1 } = {}) {
+  const managers = Array.from({ length: 8 }, (_, i) => ({ ownerId: `demo-${i}`, sleeperName: `demo_user_${i}` }));
+  const scores = [12.5, 24.75, 44.25, 36.5, 82.75, 59.25, 15.25, 91.25];
+  const projections = [25.25, 30.5, 46.5, 54.75, 45.5, 66.5, 88.5, 90.5];
+  const words = [];
+  const add = (text, x, y, w, h) => words.push({ text, x0: x, y0: y, x1: x + w, y1: y + h, confidence: 90 });
+  add('WEEK', 720, 390, 100, 24); add('14', 825, 390, 28, 24);
+  for (let row = 0; row < 4; row++) {
+    const y = 500 + row * 285;
+    for (let side = 0; side < 2; side++) {
+      const i = row * 2 + side, h = managers[i].sleeperName;
+      const x = side ? 760 : 50, numX = side ? 520 : 325;
+      add('Team', x, y + 105, 45, 22); add(h, x + 46, y + 105, 100, 22);
+      add(`@${h}`, x, y + 145, 110, 18);
+      if (row !== omitScoreCard) add(scores[i].toFixed(2), numX, y, 90, 25);
+      if (!omitProjections) add(projections[i].toFixed(2), numX + 20, y + 37, 55, 16);
+      if (row === extraLargeCard) add('91.50', numX, y + 25, 90, 25);
+    }
+  }
+  add(managers[5].sleeperName, 35, 1805, 105, 19);
+  if (duplicateHandle) add(`@${managers[5].sleeperName}`, 35, 1870, 115, 19);
+  return { words, managers, scores, projections };
+}
+
+test('compact phone layout uses exact @handles not repeated team or chat names and reads all eight actual scores', () => {
+  const fixture = compactWords();
+  const result = extractMatchups(fixture);
+  assert.equal(result.week, 14);
+  assert.equal(result.sides.length, 8);
+  assert.deepEqual(result.sides.map(x => x.score), fixture.scores);
+  assert.deepEqual(result.sides.map(x => x.projection), fixture.projections);
+});
+
+test('compact phone layout still reads eight actual scores when OCR misses all the small projections', () => {
+  const fixture = compactWords({ omitProjections: true });
+  const result = extractMatchups(fixture);
+  assert.deepEqual(result.sides.map(x => x.score), fixture.scores);
+  assert.ok(result.sides.every(x => x.projection === null));
+});
+
+test('compact phone layout leaves a missing score card blank instead of borrowing another card or using its projection', () => {
+  const fixture = compactWords({ omitScoreCard: 2 });
+  const result = extractMatchups(fixture);
+  assert.deepEqual(result.sides.map(x => x.score), fixture.scores.map((x, i) => i === 4 || i === 5 ? null : x));
+  assert.ok(result.sides[4].issues.includes('missing_score'));
+  assert.ok(result.sides[5].issues.includes('missing_score'));
+});
+
+test('compact phone layout refuses multiple large score lines in one card', () => {
+  const fixture = compactWords({ extraLargeCard: 1 });
+  const result = extractMatchups(fixture);
+  assert.deepEqual(result.sides.map(x => x.score), fixture.scores.map((x, i) => i === 2 || i === 3 ? null : x));
+});
+
+test('duplicate explicit handle is unsafe and never receives a score', () => {
+  const fixture = compactWords({ duplicateHandle: true });
+  const result = extractMatchups(fixture);
+  assert.equal(result.sides.find(x => x.ownerId === 'demo-5').score, null);
+});
+
+
+test('compact phone layout prefills a unique OCR near-match and explicitly flags the identity for review', () => {
+  const fixture = compactWords();
+  const anchor = fixture.words.find(w => w.text === '@demo_user_2');
+  anchor.text = '@demo_user_2x';
+  const result = extractMatchups(fixture);
+  assert.deepEqual(result.sides.map(s => s.score), fixture.scores);
+  assert.deepEqual(result.sides[2].issues, ['fuzzy_username']);
+  const merged = mergeExtractions([{ sha256: 'demo', result }], fixture.managers.map(m => m.ownerId));
+  assert.equal(merged.rows[2].status, 'check');
+});
