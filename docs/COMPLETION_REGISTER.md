@@ -1,5 +1,26 @@
 # Guess The Line — current completion register
 
+## Compact mobile FEPL score screenshot import — December 9, 2026
+
+A real compact Sleeper Matchups screenshot exposed a frontend-only OCR parser
+defect: display titles/chat can repeat bare handles, actual scores sit roughly
+half a card above explicit handles, and OCR can omit small projections. The
+review candidate recognizes the complete four-card layout with eight unique
+explicit handles, pairs each upper score line with its own card, flags unique
+fuzzy handle reads for explicit review, and leaves missing/ambiguous scores
+blank rather than borrowing projections or another card. The existing server
+import, confirmation, order and privacy contracts are unchanged.
+
+Local checks: 46 focused Node tests including OCR assets and disposable SQL,
+7 score-review Vitest tests, typecheck, cloud build, bundle privacy scan and
+Brand QA passed. Private real-image verification recovered all eight actual
+scores in the pinned Tesseract.js browser pipeline at 390px and 1440px; one OCR
+username is flagged for review. No source screenshot or real score is in Git.
+Actual iPhone Safari acceptance, main CI, protected frontend release, and live
+week rollover verification remain separate gates. No database migration,
+server change, or live league data change.
+
+
 ## Weekly props market labels and navigation — November 15, 2026
 
 The board now names every supported research market, rather than falling back
