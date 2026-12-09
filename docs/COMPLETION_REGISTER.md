@@ -450,6 +450,19 @@ UTC on November 11. Every signed-in `gtl-api` call on Research's routes returned
 No CPU-limit or error-level function log was found. The window's 401s were the signed-out probe runs. These calls
 came from the live Research, which has been Prism's since November 8, not only step 3's screens.
 
+## Fantasy opportunity signals — November 11, 2026
+
+Sean asked to "integrate with guess the line repo on github" from the `seanbalz/fantasy-football` waiver research.
+Branch `claude/fantasy-opportunity-signals` adds its role-versus-production read to Research › Fantasy in the new app.
+
+- **What.** `shared/fantasy-signals.mjs` scores each game's targets, carries and attempts at league rates (expected
+  points) and reads Buy / Hold / Sell from the role − production percentile gap (±18). The usage profile gains an
+  Opportunity signal section; Fantasy gains a Buy / sell signals tile and layer. See [the method](FANTASY_SIGNALS.md).
+- **Evidence.** 2024–25 backtest, weeks 3–15, next three weeks: Buy +2.61 points per game (69.6% improved), Hold +0.44,
+  Sell −1.84 (28.5%). New node and render tests pass.
+
+Frontend and shared code only. No API, migration, workflow, snapshot or estimate change; nothing deployed.
+
 ## Stat corrections release and M-33 to M-35 applied — November 11, 2026 UTC
 
 Sean said "Yes, deploy" for the D-83 stat-corrections card and the M-33 to M-35 applies, after
